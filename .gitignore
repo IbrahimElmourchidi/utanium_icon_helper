@@ -1,0 +1,34 @@
+# Output folders
+output/
+outputs/
+generated/
+dist/
+build/
+
+# Generated fonts and icons
+*.ttf
+*.woff
+*.woff2
+*.eot
+*.svg
+*.css
+*.scss
+*.less
+*.styl
+*.dart
+*.kt
+*.swift
+*.json
+*.html
+*.zip
+
+# Temporary files
+*.tmp
+*.temp
+.DS_Store
+Thumbs.db
+
+# Virtual environment
+venv/
+env/
+.venv/
