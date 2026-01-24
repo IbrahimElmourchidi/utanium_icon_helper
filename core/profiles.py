@@ -30,20 +30,32 @@ class ProfileManager:
     
     def _get_default_profile_dir(self) -> Path:
         """Get the default profile directory."""
-        possible_paths = [
-            Path(__file__).parent.parent / self.DEFAULT_PROFILE_DIR_NAME,
-            Path.home() / ".png2svg" / self.DEFAULT_PROFILE_DIR_NAME,
-            Path.cwd() / self.DEFAULT_PROFILE_DIR_NAME,
-        ]
-        
-        for path in possible_paths:
-            try:
-                path.mkdir(parents=True, exist_ok=True)
-                return path
-            except Exception:
-                continue
-        
-        return Path.home() / ".png2svg" / self.DEFAULT_PROFILE_DIR_NAME
+        import sys
+
+        # Handle standalone executable case (PyInstaller)
+        if getattr(sys, 'frozen', False):
+            # Running as compiled executable
+            exec_dir = Path(sys.executable).parent
+            profile_dir = exec_dir / self.DEFAULT_PROFILE_DIR_NAME
+        else:
+            # Running as script
+            possible_paths = [
+                Path(__file__).parent.parent / self.DEFAULT_PROFILE_DIR_NAME,
+                Path.home() / ".png2svg" / self.DEFAULT_PROFILE_DIR_NAME,
+                Path.cwd() / self.DEFAULT_PROFILE_DIR_NAME,
+            ]
+
+            for path in possible_paths:
+                try:
+                    path.mkdir(parents=True, exist_ok=True)
+                    return path
+                except Exception:
+                    continue
+
+            profile_dir = Path.home() / ".png2svg" / self.DEFAULT_PROFILE_DIR_NAME
+
+        profile_dir.mkdir(parents=True, exist_ok=True)
+        return profile_dir
     
     def _settings_to_dict(self, settings: ConversionSettings) -> Dict[str, Any]:
         """Convert ConversionSettings to a JSON-serializable dictionary."""

@@ -47,24 +47,48 @@ pip install -e .
 
 ### Building Standalone Executable (Windows)
 
-You can create a standalone .exe file that includes all dependencies and can run without installing Python or any external packages:
+Create a distributable application with fast startup times using the optimized build process:
+
+#### Step 1: Build with PyInstaller
 
 ```bash
 # Install PyInstaller
 pip install pyinstaller
 
-# Build the GUI application
-pyinstaller --onefile --windowed --name "UtaniumIconHelper" --add-data "bin;bin" main.py
-
-# Build the CLI application
-pyinstaller --onefile --name "utanium-cli" --add-data "bin;bin" cli.py
+# Build using the optimized spec file (uses --onedir for fast startup)
+pyinstaller UtaniumIconHelper.spec
 ```
 
-The resulting executables will be in the `dist/` folder:
-- `UtaniumIconHelper.exe` - GUI application
-- `utanium-cli.exe` - Command-line application
+The output will be in `dist/UtaniumIconHelper/` folder.
 
-These executables contain everything needed to run the application and can be distributed independently.
+#### Step 2: Create Installer (Recommended)
+
+For professional distribution, create an installer using Inno Setup:
+
+1. Download and install [Inno Setup](https://jrsoftware.org/isdl.php)
+2. Open `installer.iss` in Inno Setup Compiler
+3. Click **Build > Compile**
+4. The installer will be created in `Output/UtaniumIconHelper_Setup_2.0.0.exe`
+
+The installer provides:
+- One-click installation to Program Files
+- Start Menu and Desktop shortcuts
+- Clean uninstaller
+- Fast app startup (no extraction delay)
+
+#### Why This Approach is Faster
+
+| Method | Startup Time | Why |
+|--------|-------------|-----|
+| `--onefile` | Slow (3-10s) | Extracts all files to temp folder on every launch |
+| `--onedir` + Installer | Fast (<1s) | Files are pre-installed, runs directly |
+
+### Profile Storage
+
+Profiles are stored in the `profiles/` folder next to the executable:
+- The installer creates this folder automatically
+- Profiles persist between application runs
+- When running from source, profiles work in the project directory
 
 ### macOS
 ```bash

@@ -551,10 +551,10 @@ class FontGenerator:
 
             x_offset = (s.em_square - scaled_w) / 2 - (x * scale)
 
-            # Flip vertically for font coordinate system (SVG y-down vs Font y-up)
-            y_scale = -scale
+            # Maintain original orientation for font coordinate system
+            y_scale = scale
             # Center vertically in the em square
-            y_offset = (s.em_square / 2) + (scaled_h / 2) + (y * scale)
+            y_offset = (s.em_square / 2) - (scaled_h / 2) - (y * scale)
 
             transform = (scale, 0, 0, y_scale, x_offset, y_offset)
 
