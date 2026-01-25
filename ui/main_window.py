@@ -6,8 +6,9 @@ and integrated font generation capabilities.
 """
 
 import os
+import re
 from pathlib import Path
-from typing import Optional, List
+from typing import Optional, List, Dict, Tuple
 from dataclasses import dataclass
 
 from PyQt6.QtWidgets import (
@@ -29,11 +30,68 @@ from PIL import Image
 import io
 
 from core.converter import (
-    PNGtoSVGConverter, ConversionSettings, TurnPolicy, 
+    PNGtoSVGConverter, ConversionSettings, TurnPolicy,
     OutputMode, get_converter
 )
 from core.profiles import ProfileManager, BUILTIN_PROFILES
 from core.font_generator import is_fonttools_available
+
+
+# Pattern to match numbered suffixes like -1, -2, -3
+DUPLICATE_SUFFIX_PATTERN = re.compile(r'^(.+?)-(\d+)$')
+
+
+def filter_duplicate_files(
+    file_list: List[Path]
+) -> Tuple[List[Path], List[Path]]:
+    """
+    Filter out duplicate files based on naming pattern.
+
+    Files like 'icon-1.png', 'icon-2.png' are considered duplicates of 'icon.png'.
+    The pattern is: {original_name}-{number}
+
+    Returns:
+        Tuple of (files_to_convert, skipped_files)
+    """
+    # Group files by potential base name
+    groups: Dict[str, List[Tuple[Path, bool]]] = {}
+
+    for path in file_list:
+        stem = path.stem
+        match = DUPLICATE_SUFFIX_PATTERN.match(stem)
+
+        if match:
+            base_name = match.group(1)
+            is_original = False
+        else:
+            base_name = stem
+            is_original = True
+
+        if base_name not in groups:
+            groups[base_name] = []
+        groups[base_name].append((path, is_original))
+
+    files_to_convert = []
+    skipped_files = []
+
+    for base_name, items in groups.items():
+        originals = [p for p, is_orig in items if is_orig]
+        variants = [p for p, is_orig in items if not is_orig]
+
+        if originals:
+            # Original exists - keep it, skip all variants
+            files_to_convert.append(originals[0])
+            skipped_files.extend(variants)
+        else:
+            # No original - keep all variants
+            files_to_convert.extend(variants)
+
+    # Preserve original order
+    original_order = {p: i for i, p in enumerate(file_list)}
+    files_to_convert.sort(key=lambda p: original_order.get(p, float('inf')))
+    skipped_files.sort(key=lambda p: original_order.get(p, float('inf')))
+
+    return files_to_convert, skipped_files
 
 
 class ImagePreviewWidget(QLabel):
@@ -343,7 +401,17 @@ class SettingsPanel(QWidget):
         self.tight_check.setChecked(False)
         self.tight_check.stateChanged.connect(self._on_setting_changed)
         output_layout.addWidget(self.tight_check, 1, 0, 1, 2)
-        
+
+        # Skip duplicates
+        self.skip_duplicates_check = QCheckBox("Skip Duplicates")
+        self.skip_duplicates_check.setChecked(False)
+        self.skip_duplicates_check.setToolTip(
+            "Skip Duplicate Files\n\n"
+            "When enabled, numbered variants like 'icon-1.png' and 'icon-2.png'\n"
+            "will be skipped if the original 'icon.png' exists."
+        )
+        output_layout.addWidget(self.skip_duplicates_check, 2, 0, 1, 2)
+
         layout.addWidget(output_group)
         
         # Add stretch to push everything up
@@ -566,6 +634,10 @@ class SettingsPanel(QWidget):
             tight_bounds=self.tight_check.isChecked(),
         )
 
+    def get_skip_duplicates(self) -> bool:
+        """Get the skip duplicates setting."""
+        return self.skip_duplicates_check.isChecked()
+
 
 class MainWindow(QMainWindow):
     """Main application window with tabbed interface."""
@@ -577,7 +649,8 @@ class MainWindow(QMainWindow):
         self.file_list: List[Path] = []
         self.converter, self.converter_name = get_converter()
         self.last_output_files: List[Path] = []
-        
+        self._skipped_duplicates: List[Path] = []
+
         self._setup_ui()
         self._setup_menu()
         self._check_converter()
@@ -955,23 +1028,47 @@ class MainWindow(QMainWindow):
         """Convert all files in the list."""
         if not self.file_list or not self.converter:
             return
-        
+
+        # Apply duplicate filtering if enabled
+        skip_duplicates = self.settings_panel.get_skip_duplicates()
+        if skip_duplicates:
+            files_to_convert, skipped_files = filter_duplicate_files(self.file_list)
+            self._skipped_duplicates = skipped_files
+        else:
+            files_to_convert = self.file_list.copy()
+            self._skipped_duplicates = []
+
+        if not files_to_convert:
+            QMessageBox.information(
+                self, "No Files to Convert",
+                "All files were identified as duplicates and skipped."
+            )
+            return
+
+        # Show pre-conversion info if duplicates will be skipped
+        if self._skipped_duplicates:
+            converting = len(files_to_convert)
+            skipping = len(self._skipped_duplicates)
+            self.status_bar.showMessage(
+                f"Converting {converting} files ({skipping} duplicates will be skipped)..."
+            )
+
         if self.output_dir:
             output_dir = self.output_dir
         else:
-            output_dir = self.file_list[0].parent / "svgs"
-        
+            output_dir = files_to_convert[0].parent / "svgs"
+
         output_dir.mkdir(exist_ok=True)
-        
+
         settings = self.settings_panel.get_settings()
-        
+
         self.convert_btn.setEnabled(False)
         self.add_files_btn.setEnabled(False)
         self.progress_bar.setVisible(True)
-        self.progress_bar.setMaximum(len(self.file_list))
+        self.progress_bar.setMaximum(len(files_to_convert))
         self.progress_bar.setValue(0)
-        
-        self.worker = ConversionWorker(self.file_list.copy(), output_dir, settings)
+
+        self.worker = ConversionWorker(files_to_convert, output_dir, settings)
         self.worker.progress.connect(self._on_conversion_progress)
         self.worker.finished.connect(self._on_conversion_finished)
         self.worker.error.connect(self._on_conversion_error)
@@ -987,25 +1084,40 @@ class MainWindow(QMainWindow):
         self.progress_bar.setVisible(False)
         self.convert_btn.setEnabled(True)
         self.add_files_btn.setEnabled(True)
-        
+
         self.last_output_files = [Path(f) for f in output_files]
         self.send_to_font_btn.setEnabled(len(self.last_output_files) > 0)
-        
-        self.status_bar.showMessage(f"Done: {success} succeeded, {failed} failed")
-        
+
+        # Build status message with duplicate info
+        skipped_count = len(self._skipped_duplicates)
+        if skipped_count > 0:
+            status_msg = f"Done: {success} succeeded, {failed} failed, {skipped_count} duplicates skipped"
+        else:
+            status_msg = f"Done: {success} succeeded, {failed} failed"
+        self.status_bar.showMessage(status_msg)
+
         if failed == 0:
             output_dir = self.output_dir or (self.file_list[0].parent / 'svgs')
+
+            # Build completion message
+            msg_parts = [f"Successfully converted {success} file(s)."]
+            if skipped_count > 0:
+                msg_parts.append(f"\n{skipped_count} duplicate(s) were skipped.")
+            msg_parts.append(f"\n\nOutput: {output_dir}")
+            msg_parts.append("\n\nWould you like to send these SVGs to the Font Generator?")
+
             reply = QMessageBox.question(
                 self, "Conversion Complete",
-                f"Successfully converted {success} file(s).\n\n"
-                f"Output: {output_dir}\n\n"
-                f"Would you like to send these SVGs to the Font Generator?",
+                "".join(msg_parts),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
             )
             if reply == QMessageBox.StandardButton.Yes:
                 self._send_to_font_generator()
         else:
-            QMessageBox.warning(self, "Conversion Complete", f"{success} succeeded, {failed} failed.")
+            msg = f"{success} succeeded, {failed} failed."
+            if skipped_count > 0:
+                msg += f"\n{skipped_count} duplicate(s) were skipped."
+            QMessageBox.warning(self, "Conversion Complete", msg)
     
     def _on_conversion_error(self, error: str):
         """Handle conversion error."""
