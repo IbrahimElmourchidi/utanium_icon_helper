@@ -1,0 +1,125 @@
+name: Build and Release
+
+on:
+  push:
+    tags:
+      - 'v*'  # Triggers on version tags like v2.0.0, v2.1.0, etc.
+  workflow_dispatch:  # Allow manual trigger
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller
+
+      - name: Build with PyInstaller
+        run: |
+          pyinstaller UtaniumIconHelper.spec
+
+      - name: Install Inno Setup
+        run: |
+          choco install innosetup -y
+
+      - name: Build Installer
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
+
+      - name: Get version from tag
+        id: get_version
+        shell: bash
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            VERSION=${GITHUB_REF#refs/tags/v}
+          else
+            VERSION="dev"
+          fi
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+
+      - name: Upload Installer Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: UtaniumIconHelper-Windows-Installer
+          path: Output/*.exe
+
+      - name: Upload Portable Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: UtaniumIconHelper-Windows-Portable
+          path: dist/UtaniumIconHelper/
+
+  create-release:
+    needs: build-windows
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download Installer
+        uses: actions/download-artifact@v4
+        with:
+          name: UtaniumIconHelper-Windows-Installer
+          path: installer
+
+      - name: Download Portable
+        uses: actions/download-artifact@v4
+        with:
+          name: UtaniumIconHelper-Windows-Portable
+          path: portable
+
+      - name: Create Portable ZIP
+        run: |
+          cd portable
+          zip -r ../UtaniumIconHelper-Windows-Portable.zip .
+
+      - name: Get version from tag
+        id: get_version
+        run: echo "version=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v1
+        with:
+          name: Utanium Icon Helper v${{ steps.get_version.outputs.version }}
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+          files: |
+            installer/*.exe
+            UtaniumIconHelper-Windows-Portable.zip
+          body: |
+            ## Utanium Icon Helper v${{ steps.get_version.outputs.version }}
+
+            ### Downloads
+
+            | File | Description |
+            |------|-------------|
+            | `UtaniumIconHelper_Setup_*.exe` | Windows Installer (Recommended) |
+            | `UtaniumIconHelper-Windows-Portable.zip` | Portable version (no installation required) |
+
+            ### Installation
+
+            **Windows Installer (Recommended):**
+            1. Download `UtaniumIconHelper_Setup_*.exe`
+            2. Run the installer
+            3. Launch from Start Menu or Desktop shortcut
+
+            **Portable Version:**
+            1. Download and extract `UtaniumIconHelper-Windows-Portable.zip`
+            2. Run `UtaniumIconHelper.exe`
+
+            ### What's New
+            See the auto-generated release notes below for changes in this version.

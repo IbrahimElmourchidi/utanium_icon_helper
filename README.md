@@ -5,6 +5,27 @@ A professional-grade tool for converting PNG icons to high-quality SVG files and
 ![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)
 ![License MIT](https://img.shields.io/badge/license-MIT-green.svg)
 ![Platform Windows/macOS/Linux](https://img.shields.io/badge/platform-Windows%20|%20macOS%20|%20Linux-lightgrey.svg)
+[![GitHub Release](https://img.shields.io/github/v/release/IbrahimElmourchidi/utanium_icon_helper)](https://github.com/IbrahimElmourchidi/utanium_icon_helper/releases)
+
+## Download
+
+### Windows
+
+Download the latest release from the [Releases page](https://github.com/IbrahimElmourchidi/utanium_icon_helper/releases):
+
+| Download | Description |
+|----------|-------------|
+| **UtaniumIconHelper_Setup_x.x.x.exe** | Windows Installer (Recommended) |
+| **UtaniumIconHelper-Windows-Portable.zip** | Portable version (no installation) |
+
+**Installation:**
+1. Download the installer (`.exe`)
+2. Run the installer and follow the prompts
+3. Launch from Start Menu or Desktop shortcut
+
+### macOS / Linux
+
+Currently, pre-built binaries are available for Windows only. For macOS and Linux, please build from source (see below).
 
 ## Features
 
@@ -14,6 +35,7 @@ A professional-grade tool for converting PNG icons to high-quality SVG files and
 - **Live Preview** - See results before converting
 - **Customizable Settings** - Threshold, smoothness, speckle filtering, and more
 - **Profile System** - Save and reuse your preferred settings
+- **Skip Duplicates** - Automatically skip numbered variants (e.g., icon-1, icon-2)
 
 ### Icon Font Generation (IcoMoon Alternative)
 - **All IcoMoon Features** - Complete feature parity
@@ -30,9 +52,14 @@ A professional-grade tool for converting PNG icons to high-quality SVG files and
 | Android | Kotlin object | `Text(MyIcons.NAME)` |
 | iOS | Swift enum | `MyIcons.name.image` |
 
-## Building on Different Platforms
+## Building from Source
 
-### Windows
+### Requirements
+- Python 3.8+
+- pip
+
+### Windows / macOS / Linux
+
 ```bash
 # Clone the repository
 git clone https://github.com/IbrahimElmourchidi/utanium_icon_helper.git
@@ -41,84 +68,74 @@ cd utanium_icon_helper
 # Install dependencies
 pip install -r requirements.txt
 
-# Install the package
-pip install -e .
+# Run the application
+python main.py
 ```
 
-### Building Standalone Executable (Windows)
+## Building Windows Installer
 
-Create a distributable application with fast startup times using the optimized build process:
+To build the Windows installer for distribution:
+
+### Quick Build (Automated)
+
+```bash
+# Install build dependencies
+pip install pyinstaller
+
+# Run the build script
+python build_installer.py
+```
+
+This will:
+1. Build the application with PyInstaller
+2. Create the installer with Inno Setup (if installed)
+3. Output the installer to `Output/UtaniumIconHelper_Setup_x.x.x.exe`
+
+### Manual Build
 
 #### Step 1: Build with PyInstaller
 
 ```bash
-# Install PyInstaller
 pip install pyinstaller
-
-# Build using the optimized spec file (uses --onedir for fast startup)
 pyinstaller UtaniumIconHelper.spec
 ```
 
 The output will be in `dist/UtaniumIconHelper/` folder.
 
-#### Step 2: Create Installer (Recommended)
-
-For professional distribution, create an installer using Inno Setup:
+#### Step 2: Create Installer with Inno Setup
 
 1. Download and install [Inno Setup](https://jrsoftware.org/isdl.php)
 2. Open `installer.iss` in Inno Setup Compiler
 3. Click **Build > Compile**
 4. The installer will be created in `Output/UtaniumIconHelper_Setup_2.0.0.exe`
 
-The installer provides:
-- One-click installation to Program Files
-- Start Menu and Desktop shortcuts
-- Clean uninstaller
-- Fast app startup (no extraction delay)
-
-#### Why This Approach is Faster
+### Why Installer vs Single-file EXE?
 
 | Method | Startup Time | Why |
 |--------|-------------|-----|
 | `--onefile` | Slow (3-10s) | Extracts all files to temp folder on every launch |
 | `--onedir` + Installer | Fast (<1s) | Files are pre-installed, runs directly |
 
-### Profile Storage
+## Creating a Release
 
-Profiles are stored in the `profiles/` folder next to the executable:
-- The installer creates this folder automatically
-- Profiles persist between application runs
-- When running from source, profiles work in the project directory
+Releases are built automatically via GitHub Actions when you push a version tag:
 
-### macOS
 ```bash
-# Clone the repository
-git clone https://github.com/IbrahimElmourchidi/utanium_icon_helper.git
-cd utanium_icon_helper
-
-# Install dependencies
-pip install -r requirements.txt
-
-# Install the package
-pip install -e .
+# Tag a new version
+git tag v2.1.0
+git push origin v2.1.0
 ```
 
-### Linux
-```bash
-# Clone the repository
-git clone https://github.com/IbrahimElmourchidi/utanium_icon_helper.git
-cd utanium_icon_helper
-
-# Install dependencies
-pip install -r requirements.txt
-
-# Install the package
-pip install -e .
-```
+This will trigger the build workflow which:
+1. Builds the Windows application
+2. Creates the installer
+3. Creates a portable ZIP
+4. Publishes a GitHub Release with both artifacts
 
 ## Usage
 
 ### GUI Application
+
 ```bash
 python main.py
 ```
@@ -168,53 +185,46 @@ The tool includes Potrace binaries in the `bin/` folder for all major platforms:
 - `potrace_mac` - macOS
 - `potrace_linux` - Linux
 
-The application will automatically detect and use the appropriate binary from the `bin/` folder. No external installation of Potrace is required.
+The application will automatically detect and use the appropriate binary. No external installation required.
 
-For font generation, you may need to install additional dependencies:
+For font generation, install additional dependencies:
 ```bash
 pip install fonttools brotli
 ```
+
+## Profile Storage
+
+Profiles are stored in the `profiles/` folder next to the executable:
+- The installer creates this folder automatically
+- Profiles persist between application runs
+- When running from source, profiles are stored in the project directory
 
 ## License
 
 MIT License - see LICENSE file.
 
+## Contributing
+
+Contributions are welcome! Please feel free to submit a Pull Request.
+
 ## Git Configuration
 
-To avoid committing generated files to your repository, create a `.gitignore` file with:
+To avoid committing generated files, the `.gitignore` includes:
 
 ```
 # Output folders
 output/
-outputs/
-generated/
 dist/
 build/
+Output/
 
 # Generated fonts and icons
 *.ttf
 *.woff
 *.woff2
 *.eot
-*.svg
-*.css
-*.scss
-*.less
-*.styl
-*.dart
-*.kt
-*.swift
-*.json
-*.html
-*.zip
 
 # Temporary files
 *.tmp
 *.temp
-.DS_Store
-Thumbs.db
-
-# Virtual environment
-venv/
-env/
-.venv/
+```

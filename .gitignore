@@ -4,6 +4,12 @@ outputs/
 generated/
 dist/
 build/
+Output/
+
+# PyInstaller
+*.spec.bak
+*.manifest
+*.pyd
 
 # Generated fonts and icons
 *.ttf
